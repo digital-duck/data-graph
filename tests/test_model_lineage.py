@@ -5,6 +5,7 @@ import copy
 import pytest
 
 import datagraf as dg
+from datagraf import checks as C
 from datagraf.model import expression_sql
 
 from conftest import OSSIE_EXAMPLES, SHOP_MODEL, TPCDS, TPCDS_011, write_yaml
@@ -120,3 +121,50 @@ class TestProblems:
             d["metrics"].append({"name": "x", "expression": {"sql": "SUM(orders.qty"}})
             d["metrics"].append({"name": "y", "expression": {"dialects": [{"dialect": "DAX", "expression": "SUM(x)"}]}})
         assert self.codes(self.broken(tmp_path, m)) == {"SQL_PARSE", "OPAQUE_EXPRESSION"}
+
+
+class TestMetricCycles:
+    def _codes(self, tmp_path, doc, severity=None):
+        m = dg.load(write_yaml(tmp_path / "c.yaml", doc))
+        return [p for p in C.model_problems(m, dg.build(m)) if p["code"] == "METRIC_CYCLE"]
+
+    def test_model_scoped_metrics_that_reference_each_other(self, tmp_path):
+        doc = copy.deepcopy(SHOP_MODEL)
+        doc["metrics"] = [{"name": "m1", "expression": {"sql": "m2 + 1"}, "description": "a"},
+                          {"name": "m2", "expression": {"sql": "m1 + 1"}, "description": "b"}]
+        (p,) = self._codes(tmp_path, doc)
+        assert p["severity"] == "error" and "m1" in p["message"] and "m2" in p["message"]
+
+    def test_cycle_through_dataset_metrics(self, tmp_path):
+        doc = copy.deepcopy(SHOP_MODEL)
+        doc["datasets"][0]["metrics"] = [{"name": "a", "expression": {"sql": "b + 1"}, "description": "a"},
+                                         {"name": "b", "expression": {"sql": "a + 1"}, "description": "b"}]
+        (p,) = self._codes(tmp_path, doc)
+        assert "orders.a" in p["message"] and "orders.b" in p["message"]
+
+    def test_dependent_metrics_without_a_cycle(self, tmp_path):
+        doc = copy.deepcopy(SHOP_MODEL)
+        doc["metrics"] = [{"name": "m1", "expression": {"sql": "SUM(orders.qty)"}, "description": "a"},
+                          {"name": "m2", "expression": {"sql": "m1 + 1"}, "description": "b"}]
+        assert self._codes(tmp_path, doc) == []
+
+
+class TestAmbiguousSource:
+    def _doc(self, a, b):
+        doc = copy.deepcopy(SHOP_MODEL)
+        doc["datasets"][1]["source"], doc["datasets"][2]["source"] = a, b
+        return doc
+
+    def _warn(self, tmp_path, doc):
+        m = dg.load(write_yaml(tmp_path / "s.yaml", doc))
+        return [p for p in C.model_problems(m, dg.build(m)) if p["code"] == "AMBIGUOUS_SOURCE"]
+
+    def test_same_table_in_two_schemas(self, tmp_path):
+        (p,) = self._warn(tmp_path, self._doc("sales.items", "archive.items"))
+        assert p["severity"] == "warning" and "customers" in p["message"] and "products" in p["message"]
+
+    def test_the_same_source_twice_is_not_ambiguous(self, tmp_path):
+        assert self._warn(tmp_path, self._doc("items", "items")) == []
+
+    def test_shop_is_not_ambiguous(self, tmp_path):
+        assert self._warn(tmp_path, copy.deepcopy(SHOP_MODEL)) == []

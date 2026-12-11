@@ -70,7 +70,7 @@ dependencies: they are kept beside the graph as many-to-one joins, used for join
 | `dgr show MODEL` | datasets, fields, metrics and joins, counted and listed |
 | `dgr lineage MODEL NAME` | what a metric or field is made of, down to source columns |
 | `dgr impact MODEL NAME` | what depends on a column, field or dataset |
-| `dgr check MODEL` | gaps: unknown references, relationships to undeclared datasets or fields, a model-scoped metric over datasets with no join path, metrics without description, datasets with no relationship, SQL that does not parse |
+| `dgr check MODEL` | gaps: unknown references, metrics that depend on one another in a cycle (`METRIC_CYCLE`), relationships to undeclared datasets or fields, a model-scoped metric over datasets with no join path, sources that read as one table (`AMBIGUOUS_SOURCE`), metrics without description, datasets with no relationship, SQL that does not parse |
 | `dgr export MODEL --format zinet\|json` | zinet `graph.yaml` (sources and columns are primitives, the rest concepts, the model an application), or the graph as JSON |
 | `dgr render MODEL --format html\|mermaid\|ascii\|svg\|png` | drawn through zinet (svg and png need Graphviz) |
 | `dgr draft --sqlite DB` | an Ossie skeleton from a SQLite catalogue, with no model: tables become datasets, columns fields (with `datatype`), the primary key, foreign keys become relationships. With `--enrich`, the `ossie_draft` recipe adds descriptions, synonyms and metrics (below) |
@@ -78,7 +78,7 @@ dependencies: they are kept beside the graph as many-to-one joins, used for join
 
 Tested on the repository's three example models (`tpcds_semantic_model`, `flights`, `sap_business_partner`), the
 0.1.1 TPC-DS model, `examples/chinook.semantic_model.yaml` (drafted from data-copilot's Chinook database, then finished by
-hand), and a small `shop` model with its own SQLite database built by the tests: 44 tests.
+hand), and a small `shop` model with its own SQLite database built by the tests: 114 tests.
 
 ## Recipes (built 2026-11-22)
 

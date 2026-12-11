@@ -18,6 +18,7 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import OptimizeError, ParseError, TokenError
 from sqlglot.optimizer.qualify import qualify
+from sqlglot.optimizer.scope import traverse_scope
 
 from . import lineage as L
 from . import limits
@@ -207,26 +208,11 @@ def check_sql(reply: str, model: SemanticModel, db_path: str, row_limit: int = 2
     except OptimizeError as e:
         return {**base, "error": f"{str(e).split('. Line')[0]} (check the column names against the tables given)"}
 
-    # which tables the aliases stand for, the columns used, and the joins
-    alias = {t.alias_or_name.lower(): lower.get(t.name.lower(), t.name) for t in q.find_all(exp.Table)}
-    used = sorted({(alias.get(c.table.lower(), c.table), c.name) for c in q.find_all(exp.Column) if c.table})
+    # the tables read, the columns used and the joins, each resolved in the query scope that declares its alias
     tables = set(cat)
     by_table: dict[str, Any] = {}
     for d in model.datasets:
         by_table.setdefault(table_of(d.source, tables).lower(), d)
-    uses: list[str] = []
-    for t in dict.fromkeys(alias.values()):            # every table read, even with no column named (COUNT(*))
-        d = by_table.get(str(t).lower())
-        if d is not None:
-            uses.append(L.dataset_id(d.name))
-    for t, col in used:
-        d = by_table.get(str(t).lower())
-        if d is None:
-            continue
-        uses.append(L.dataset_id(d.name))
-        f = next((f for f in d.fields if (f.sql or f.name).lower() == col.lower() or f.name.lower() == col.lower()), None)
-        if f:
-            uses.append(L.field_id(d.name, f.name))
     declared = set()
     for r in model.relationships:
         a, b = model.dataset(r.from_dataset), model.dataset(r.to_dataset)
@@ -235,16 +221,70 @@ def check_sql(reply: str, model: SemanticModel, db_path: str, row_limit: int = 2
                 pa = (table_of(a.source, tables).lower(), x.lower())
                 pb = (table_of(b.source, tables).lower(), y.lower())
                 declared.add(frozenset((pa, pb)))
-    warnings = []
-    for j in q.find_all(exp.Join):
-        on = j.args.get("on")
-        for eq in (on.find_all(exp.EQ) if on is not None else []):
-            l, r = eq.left, eq.right
-            if isinstance(l, exp.Column) and isinstance(r, exp.Column) and l.table and r.table:
-                pa = (str(alias.get(l.table.lower(), l.table)).lower(), l.name.lower())
-                pb = (str(alias.get(r.table.lower(), r.table)).lower(), r.name.lower())
-                if pa[0] in by_table and pb[0] in by_table and frozenset((pa, pb)) not in declared:
-                    warnings.append(f"join {pa[0]}.{pa[1]} = {pb[0]}.{pb[1]} is not a relationship of the model")
+    uses: list[str] = []
+    warnings: list[str] = []
+
+    def real(scope, alias: str) -> str | None:
+        """The table an alias stands for, looking outward through the enclosing scopes (a correlated subquery)."""
+        while scope is not None:
+            src = scope.sources.get(alias)
+            if src is not None:
+                return lower.get(src.name.lower(), src.name) if isinstance(src, exp.Table) else None   # None: a CTE or subquery
+            scope = scope.parent
+        return None
+
+    def in_scope(node: exp.Expression, scope) -> bool:
+        return node.find_ancestor(exp.Select) is scope.expression
+
+    def judge(scope, l: exp.Column, r: exp.Column) -> None:
+        ta, tb = real(scope, l.table), real(scope, r.table)
+        if ta is None or tb is None:
+            return
+        pa, pb = (ta.lower(), l.name.lower()), (tb.lower(), r.name.lower())
+        if pa[0] in by_table and pb[0] in by_table and frozenset((pa, pb)) not in declared:
+            w = f"join {pa[0]}.{pa[1]} = {pb[0]}.{pb[1]} is not a relationship of the model"
+            if w not in warnings:
+                warnings.append(w)
+
+    def conjuncts(e: exp.Expression):
+        stack = [e]
+        while stack:
+            n = stack.pop()
+            while isinstance(n, (exp.Paren, exp.Where)):
+                n = n.this
+            if isinstance(n, exp.And):
+                stack += [n.left, n.right]
+            else:
+                yield n
+
+    for scope in traverse_scope(q):
+        for src in scope.sources.values():
+            if isinstance(src, exp.Table):               # every table read, even with no column named (COUNT(*))
+                d = by_table.get(lower.get(src.name.lower(), src.name).lower())
+                if d is not None:
+                    uses.append(L.dataset_id(d.name))
+        for c in scope.columns:
+            t = real(scope, c.table) if c.table else None
+            d = by_table.get(str(t).lower()) if t else None
+            if d is None:
+                continue
+            uses.append(L.dataset_id(d.name))
+            f = next((f for f in d.fields if (f.sql or f.name).lower() == c.name.lower() or f.name.lower() == c.name.lower()), None)
+            if f:
+                uses.append(L.field_id(d.name, f.name))
+        if not isinstance(scope.expression, exp.Select):
+            continue
+        for j in scope.expression.args.get("joins") or []:      # JOIN ... ON; a USING is rewritten into an ON by `qualify`
+            on = j.args.get("on")
+            for eq in (on.find_all(exp.EQ) if on is not None else []):
+                if in_scope(eq, scope) and isinstance(eq.left, exp.Column) and isinstance(eq.right, exp.Column) \
+                        and eq.left.table and eq.right.table:
+                    judge(scope, eq.left, eq.right)
+        where = scope.expression.args.get("where")           # a comma join: FROM a, b WHERE a.x = b.y (top-level ANDs only)
+        for eq in (conjuncts(where) if where is not None else []):
+            if isinstance(eq, exp.EQ) and isinstance(eq.left, exp.Column) and isinstance(eq.right, exp.Column) \
+                    and eq.left.table and eq.right.table and eq.left.table != eq.right.table:
+                judge(scope, eq.left, eq.right)
 
     found = {"uses": list(dict.fromkeys(uses)), "warnings": warnings}
     try:

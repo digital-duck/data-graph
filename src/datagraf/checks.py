@@ -67,6 +67,15 @@ def model_problems(model: SemanticModel, G: nx.DiGraph) -> list[dict]:
             if not d.field_named(k):
                 add("warning" if model.version.startswith("0.1") else "error", "UNKNOWN_KEY", dataset_id(d.name),
                     f"primary key {k!r} is not a field of {d.name!r}")
+    by_last: dict[str, dict[str, list[str]]] = {}          # last dotted part of a source -> full source -> datasets
+    for d in model.datasets:
+        if d.source:
+            by_last.setdefault(d.source.split(".")[-1], {}).setdefault(d.source, []).append(d.name)
+    for last, sources in sorted(by_last.items()):
+        if len(sources) > 1:
+            names = sorted(n for ds in sources.values() for n in ds)
+            add("warning", "AMBIGUOUS_SOURCE", dataset_id(names[0]),
+                f"datasets {', '.join(names)} have sources {', '.join(sorted(sources))}, which are read as one table {last!r}")
     mnames = [m.name for m in model.metrics]
     for n in sorted({n for n in mnames if mnames.count(n) > 1}):
         add("error", "DUPLICATE_NAME", f"metric:{n}", f"model metric {n!r} is declared twice")
@@ -89,6 +98,12 @@ def model_problems(model: SemanticModel, G: nx.DiGraph) -> list[dict]:
             add("warning", "JOIN_NOT_ON_KEY", node,
                 f"`to_columns` {r.to_columns} are not {b.name!r}'s primary key {b.primary_key}; the join may fan out")
         joined.update({r.from_dataset, r.to_dataset})
+
+    metrics = G.subgraph(n for n, k in G.nodes(data="kind") if k == "metric")
+    for comp in nx.strongly_connected_components(metrics):
+        if len(comp) > 1:                          # a metric cannot name itself (that is an unknown reference), so size > 1
+            names = sorted(n[len("metric:"):] for n in comp)
+            add("error", "METRIC_CYCLE", f"metric:{names[0]}", f"metrics depend on one another in a cycle: {', '.join(names)}")
 
     J = join_graph(G)
     for m in model.metrics:

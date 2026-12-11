@@ -85,6 +85,36 @@ class TestCheckSql:
         r = A.check_sql("SELECT c.id FROM orders o JOIN customers c ON c.id = o.customer_id", dg.load(shop_model), str(shop_db))
         assert r["ok"] and r["warnings"] == []
 
+    def _warnings(self, shop_model, shop_db, sql):
+        r = A.check_sql(sql, dg.load(shop_model), str(shop_db))
+        assert r["ok"], r["error"]
+        return r
+
+    def test_comma_join_declared(self, shop_model, shop_db):
+        r = self._warnings(shop_model, shop_db, "SELECT c.id FROM orders o, customers c WHERE o.customer_id = c.id")
+        assert r["warnings"] == []
+
+    def test_comma_join_undeclared(self, shop_model, shop_db):
+        r = self._warnings(shop_model, shop_db, "SELECT c.id FROM orders o, customers c WHERE o.product_id = c.id AND o.qty > 0")
+        assert r["warnings"] == ["join orders.product_id = customers.id is not a relationship of the model"]
+
+    def test_comma_join_equality_under_or_is_not_a_join(self, shop_model, shop_db):
+        r = self._warnings(shop_model, shop_db, "SELECT c.id FROM orders o, customers c WHERE o.customer_id = c.id AND (o.qty = 1 OR o.product_id = c.id)")
+        assert r["warnings"] == []
+
+    def test_using_join_undeclared(self, shop_model, shop_db):
+        r = self._warnings(shop_model, shop_db, "SELECT o.id FROM orders o JOIN customers USING (id)")
+        assert r["warnings"] == ["join orders.id = customers.id is not a relationship of the model"]
+
+    def test_same_alias_in_two_subqueries(self, shop_model, shop_db):
+        r = self._warnings(shop_model, shop_db, "SELECT a.id, b.id FROM (SELECT t.id FROM orders t) a, (SELECT t.id FROM customers t) b")
+        assert {"dataset:orders", "dataset:customers", "field:orders.id", "field:customers.id"} <= set(r["uses"])
+
+    def test_outer_alias_reused_in_a_subquery(self, shop_model, shop_db):
+        r = self._warnings(shop_model, shop_db,
+                           "SELECT c.id FROM customers c WHERE c.id IN (SELECT c.customer_id FROM orders c JOIN products p ON p.id = c.qty)")
+        assert r["warnings"] == ["join products.id = orders.qty is not a relationship of the model"]
+
     def test_database_errors_come_back(self, shop_model, shop_db):
         r = A.check_sql("SELECT SUM(SUM(qty)) FROM orders", dg.load(shop_model), str(shop_db))
         assert not r["ok"] and "the database refused it" in r["error"]
