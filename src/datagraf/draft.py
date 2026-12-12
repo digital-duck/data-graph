@@ -22,14 +22,24 @@ HEADER = ("# Drafted by data-graf (dgr) from a database catalogue; descriptions,
           "# and checked by a program (schema, references, structure unchanged, every dataset metric runs). Review before use.\n")
 
 
+def _yes(v) -> bool:
+    return str(v).lower() in ("yes", "true", "1")
+
+
 def write_root_ok(path: str) -> bool:
-    """The recipe may write here: an absolute path under the user's home or the temporary folder (the policy's `write_ok`)."""
+    """The recipe may write here (the policy's `write_ok`, in part): an absolute path to a `.yaml` / `.yml` file, under the
+    user's home or the temporary folder, with no part of it below that folder starting with a dot (`~/.bashrc`, `~/.ssh/...`).
+    Judged on the resolved path, so a symlink is judged by where it leads."""
     p = Path(path)
     if not p.is_absolute():
         return False
-    p = p.resolve()
-    roots = [Path.home().resolve(), Path(tempfile.gettempdir()).resolve()]
-    return any(r in p.parents for r in roots)
+    r = p.resolve()
+    if p.suffix.lower() not in (".yaml", ".yml") or r.suffix.lower() not in (".yaml", ".yml"):
+        return False
+    for root in (Path.home().resolve(), Path(tempfile.gettempdir()).resolve()):
+        if root in r.parents and not any(part.startswith(".") for part in r.relative_to(root).parts):
+            return True
+    return False
 
 
 def skeleton(db_path: str, name: str = "", sample_rows: int = 3) -> dict:
@@ -118,10 +128,15 @@ def check(candidate: str, skeleton_yaml: str, db_path: str) -> dict:
             "candidate": text, "metrics": n_metrics}
 
 
-def write(candidate: str, output_path: str) -> dict:
+def write(candidate: str, output_path: str, overwrite: str = "no") -> dict:
+    """Write the model. The rules of the policy hold here too, at the moment of writing: the path rules of `write_root_ok`,
+    and an existing file is kept unless `overwrite` is yes (it may have appeared since the plan was made)."""
     p = Path(output_path)
     if not write_root_ok(output_path):                    # the GUARD has already said yes; this is the same rule, kept here too
-        raise ValueError(f"refusing to write {output_path}: not absolute and under home or the temporary folder")
+        raise ValueError(f"refusing to write {output_path}: it must be an absolute .yaml or .yml path under home or the "
+                         "temporary folder, with no part starting with a dot")
+    if p.exists() and not _yes(overwrite):
+        raise ValueError(f"refusing to write {output_path}: the file exists and overwrite is not yes")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(HEADER + _strip(candidate), encoding="utf-8")
     return {"path": str(p)}

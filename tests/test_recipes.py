@@ -16,7 +16,7 @@ from datagraf import ask as A
 from datagraf import bench as B
 from datagraf import draft as D
 from datagraf.cli import main
-from datagraf.run import recipe_path, run_recipe
+from datagraf.run import RecipeError, recipe_path, run_recipe
 from datagraf.sqlite import connect
 
 from conftest import CHINOOK, SHOP_MODEL, write_yaml
@@ -201,6 +201,55 @@ class TestOssieDraftRecipe:
     def test_refused_before_any_model_call(self, shop_db, where):
         run = run_recipe("ossie_draft", {"db": str(shop_db), "output_path": where}, llm=Scripted("x"), log_dir=None)
         assert (run.exit, run.error_code, run.llm_calls) == ("refused", "E_WRITE_REFUSED", 0)
+
+    def _refused(self, shop_db, where, **extra):
+        run = run_recipe("ossie_draft", {"db": str(shop_db), "output_path": str(where), **extra}, llm=Scripted("x"), log_dir=None)
+        assert (run.exit, run.error_code, run.llm_calls) == ("refused", "E_WRITE_REFUSED", 0)
+        return run
+
+    def test_only_yaml_is_written(self, shop_db, tmp_path):
+        run = self._refused(shop_db, tmp_path / "notes.txt")
+        assert ".yaml" in run.outputs["validation"] and not (tmp_path / "notes.txt").exists()
+        assert D.write_root_ok(str(tmp_path / "A.YML")) and D.write_root_ok(str(tmp_path / "a.yaml"))
+
+    def test_hidden_locations_are_refused(self, shop_db, tmp_path):
+        self._refused(shop_db, tmp_path / ".hidden" / "m.yaml", overwrite="yes")
+        self._refused(shop_db, tmp_path / "ok" / ".cache" / "m.yaml")
+        self._refused(shop_db, tmp_path / ".m.yaml")
+        assert not (tmp_path / ".hidden").exists()
+
+    def test_symlink_into_a_hidden_place_is_refused(self, shop_db, tmp_path):
+        (tmp_path / ".hidden").mkdir()
+        (tmp_path / "link.yaml").symlink_to(tmp_path / ".hidden" / "app.yaml")
+        self._refused(shop_db, tmp_path / "link.yaml", overwrite="yes")
+        assert not (tmp_path / ".hidden" / "app.yaml").exists()
+
+    def test_nothing_in_home_that_is_hidden_may_be_written(self):
+        home = Path.home()
+        for rel in (".bashrc", ".ssh/authorized_keys.yaml", ".config/app/model.yaml", "projects/.cache/model.yaml", "notes.txt"):
+            assert not D.write_root_ok(str(home / rel)), rel
+        assert D.write_root_ok(str(home / "projects" / "model.yaml"))
+
+    def test_write_keeps_an_existing_file_without_overwrite(self, tmp_path):
+        out = tmp_path / "s.yaml"
+        out.write_text("keep me")
+        with pytest.raises(ValueError, match="exists"):
+            D.write("version: x\n", str(out))
+        assert out.read_text() == "keep me"
+        D.write("version: x\n", str(out), overwrite="yes")
+        assert out.read_text().endswith("version: x\n") and out.read_text().startswith("# Drafted")
+
+    def test_a_file_that_appears_during_the_run_is_kept(self, shop_db, tmp_path):
+        out = tmp_path / "s.yaml"
+        reply = yaml.safe_dump(self.enriched(shop_db))
+
+        class Racing(Scripted):
+            def generate(self, prompt, model=None, **opts):
+                out.write_text("keep me")                     # created after the plan checked that the path is free
+                return super().generate(prompt, model, **opts)
+        with pytest.raises(RecipeError, match="exists"):
+            run_recipe("ossie_draft", {"db": str(shop_db), "output_path": str(out)}, llm=Racing(reply), log_dir=None)
+        assert out.read_text() == "keep me"
 
     def test_existing_file_needs_overwrite(self, shop_db, tmp_path):
         out = tmp_path / "s.yaml"

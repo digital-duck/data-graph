@@ -78,7 +78,7 @@ dependencies: they are kept beside the graph as many-to-one joins, used for join
 
 Tested on the repository's three example models (`tpcds_semantic_model`, `flights`, `sap_business_partner`), the
 0.1.1 TPC-DS model, `examples/chinook.semantic_model.yaml` (drafted from data-copilot's Chinook database, then finished by
-hand), and a small `shop` model with its own SQLite database built by the tests: 114 tests.
+hand), and a small `shop` model with its own SQLite database built by the tests: 120 tests.
 
 ## Recipes (built 2026-11-22)
 
@@ -89,7 +89,7 @@ Two GraphLang recipes in `src/datagraf/recipes/`, run through `datagraf.run.run_
 | Recipe | CLI | Steps |
 |---|---|---|
 | `ask` | `dgr ask MODEL "question" --sqlite DB` | 1. context (program): the datasets the question names, plus the join paths between them (`datagraf.ask.context`). 2. SQL (model). 3. check (program, `check_sql`): one read-only statement, real tables and columns (sqlglot against the database's catalogue), joins compared with the relationships, then run read-only. 4. up to `max_repairs` repairs with the check's message. 5. a report whose status, `checked` or `failed`, a program decides. Writes nothing. |
-| `ossie_draft` | `dgr draft --sqlite DB --enrich -o FILE` | 1. plan + Cedar GUARD (`policies/write.cedar`), before any model call: an absolute path under home or the temporary folder, the database exists, no overwrite unless asked. 2. skeleton and sample rows (program). 3. enrich (model): descriptions, `ai_context`, dimensions, metrics. 4. check (program, `datagraf.draft.check`): schema and model checks; datasets, sources, fields, expressions, keys and relationships unchanged; every dataset metric runs on the data. 5. repairs. 6. write (`risky: true`, behind the GUARD), or exit `invalid` (`E_MODEL_INVALID`) / `refused` (`E_WRITE_REFUSED`). |
+| `ossie_draft` | `dgr draft --sqlite DB --enrich -o FILE` | 1. plan + Cedar GUARD (`policies/write.cedar`), before any model call: an absolute `.yaml` / `.yml` path under home or the temporary folder with no part starting with a dot (so not `~/.bashrc`), the database exists, no overwrite unless asked. 2. skeleton and sample rows (program). 3. enrich (model): descriptions, `ai_context`, dimensions, metrics. 4. check (program, `datagraf.draft.check`): schema and model checks; datasets, sources, fields, expressions, keys and relationships unchanged; every dataset metric runs on the data. 5. repairs. 6. write (`risky: true`, behind the GUARD; `write()` repeats the path rules and the overwrite rule when it writes, so a file that appeared meanwhile is kept), or exit `invalid` (`E_MODEL_INVALID`) / `refused` (`E_WRITE_REFUSED`). |
 
 `dgr bench` runs `ask` over `benchmarks/chinook/questions.yaml`, the 24 data-copilot questions with a reference query
 each, and scores answers by running them (`datagraf.bench`). Results are in `benchmarks/chinook/README.md`:

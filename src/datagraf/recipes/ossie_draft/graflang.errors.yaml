@@ -6,5 +6,5 @@ errors:
     remedy: read the validation message; raise max_repairs, or start from `dgr draft --sqlite` and finish it by hand
   - code: E_WRITE_REFUSED
     description: the policy refused to write the model to this path
-    cause: the path is not absolute and under your home or the temporary folder, the database is missing, or the file exists
+    cause: the path is not absolute, not a .yaml or .yml file, not under your home or the temporary folder, or has a part starting with a dot; the database is missing; or the file exists
     remedy: choose a new path under your home, or pass overwrite yes

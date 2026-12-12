@@ -42,7 +42,7 @@ steps:
       resource: 'File::"model"'
       context_mapping: {write_ok: "json_get(@in_plan, 'write_ok')"}
       in: {plan: plan.plan}
-  - why_refused: {solve: "'refused by policies/write.cedar: the path must be absolute and under your home or the temporary folder, the database must exist, and an existing file needs overwrite yes'", on: allowed.deny, out: text}
+  - why_refused: {solve: "'refused by policies/write.cedar: the path must be absolute, end in .yaml or .yml, and lie under your home or the temporary folder with no part starting with a dot; the database must exist; and an existing file needs overwrite yes'", on: allowed.deny, out: text}
   - refused: {output: {path: why_refused.text, validation: why_refused.text}, on: why_refused, exit: refused}
 
   - skeleton:
@@ -116,8 +116,8 @@ steps:
   - text:    {solve: "json_get(@in_check, 'candidate')", on: valid.pass, in: {check: final.check}, out: text}
   - write:
       node: SOLVE
-      in: {candidate: text.text, output_path: $in.output_path}
-      ports: [trigger, complete, in_candidate, in_output_path, out_written]
+      in: {candidate: text.text, output_path: $in.output_path, overwrite: $in.overwrite}
+      ports: [trigger, complete, in_candidate, in_output_path, in_overwrite, out_written]
       out: written
       backend: subprocess
       command: ["python3", "-I", "-m", "datagraf.tool", "write_model"]

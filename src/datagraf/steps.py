@@ -46,7 +46,7 @@ def pick(first: dict, check=None) -> dict:
 def draft_plan(db: str, output_path: str, overwrite: str = "no") -> dict:
     """Whether the policy may allow the write (`write_ok`), checked before any model call."""
     exists = Path(output_path).exists()
-    ok = D.write_root_ok(output_path) and Path(db).is_file() and (not exists or str(overwrite).lower() in ("yes", "true", "1"))
+    ok = D.write_root_ok(output_path) and Path(db).is_file() and (not exists or D._yes(overwrite))
     return {"write_ok": ok, "exists": exists}
 
 
@@ -58,5 +58,5 @@ def draft_check(candidate: str, skeleton: str, db: str) -> dict:
     return D.check(candidate, skeleton, db)
 
 
-def write_model(candidate: str, output_path: str) -> dict:
-    return D.write(candidate, output_path)
+def write_model(candidate: str, output_path: str, overwrite: str = "no") -> dict:
+    return D.write(candidate, output_path, overwrite)
