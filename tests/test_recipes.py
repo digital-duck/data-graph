@@ -53,6 +53,17 @@ class TestContext:
         m = dg.load(CHINOOK)
         assert A.pick_datasets(m, "zzz qqq")[0] == [d.name for d in m.datasets]
 
+    def test_the_lineage_graph_is_built_once(self, monkeypatch):
+        """pick_datasets and context share one graph (the question names two model metrics and a dataset)."""
+        built = []
+        real = A.L.build
+        monkeypatch.setattr(A.L, "build", lambda m: built.append(1) or real(m))
+        before = A.context(dg.load(CHINOOK), "revenue and units per customer", scope="graph")
+        assert len(built) == 1
+        built.clear()
+        A.context(dg.load(CHINOOK), "revenue", scope="all")
+        assert len(built) == 1 and before["datasets"]
+
     def test_context_text(self, shop_model, shop_db):
         c = A.context(dg.load(shop_model), "units per customer", tables={"orders", "customers", "products"})
         assert "Dataset orders (table orders)" in c["text"]                # `shopdb.main.orders` -> the table that exists

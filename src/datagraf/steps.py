@@ -46,7 +46,7 @@ def pick(first: dict, check=None) -> dict:
 def draft_plan(db: str, output_path: str, overwrite: str = "no") -> dict:
     """Whether the policy may allow the write (`write_ok`), checked before any model call."""
     exists = Path(output_path).exists()
-    ok = D.write_root_ok(output_path) and Path(db).is_file() and (not exists or D._yes(overwrite))
+    ok = D.write_root_ok(output_path) and Path(db).is_file() and (not exists or D.is_yes(overwrite))
     return {"write_ok": ok, "exists": exists}
 
 

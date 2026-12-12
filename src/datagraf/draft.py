@@ -22,7 +22,7 @@ HEADER = ("# Drafted by data-graf (dgr) from a database catalogue; descriptions,
           "# and checked by a program (schema, references, structure unchanged, every dataset metric runs). Review before use.\n")
 
 
-def _yes(v) -> bool:
+def is_yes(v) -> bool:
     return str(v).lower() in ("yes", "true", "1")
 
 
@@ -135,7 +135,7 @@ def write(candidate: str, output_path: str, overwrite: str = "no") -> dict:
     if not write_root_ok(output_path):                    # the GUARD has already said yes; this is the same rule, kept here too
         raise ValueError(f"refusing to write {output_path}: it must be an absolute .yaml or .yml path under home or the "
                          "temporary folder, with no part starting with a dot")
-    if p.exists() and not _yes(overwrite):
+    if p.exists() and not is_yes(overwrite):
         raise ValueError(f"refusing to write {output_path}: the file exists and overwrite is not yes")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(HEADER + _strip(candidate), encoding="utf-8")

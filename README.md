@@ -22,6 +22,11 @@ pip install -e ".[dev]"     # from source; registers `dgr`
 pytest
 ```
 
+On the author's machine the package and its dependencies (`zinet`, `dd-db`, `graflang`, `sqlglot`) are installed in the `graf`
+conda environment: `conda activate graf` (or call `~/anaconda3/envs/graf/bin/python -m pytest`). Under any other Python,
+`pytest` stops at collection with `ModuleNotFoundError: datagraf` (then `zinet`) until `pip install -e ".[dev]"` has run
+there. A user guide is in [docs/GUIDE](docs/GUIDE/README.md).
+
 Names: the repository is `data-graph`; the PyPI package is `data-graf`, the import is `datagraf` and the command is `dgr`.
 `datagraph` is already the import and command name of an unrelated package on PyPI (`datagraph-core`), and "graf"
 matches GraphLang's `graf`.
@@ -53,8 +58,8 @@ dgr bench benchmarks/chinook/questions.yaml --sqlite chinook.sqlite3   # the 24 
 all` shows everything). Its SQL must be one read-only statement over real tables and columns, and it must run; a failure
 goes back to the model up to `--max-repairs` times, and a report says `CHECKED` or `FAILED` (a program decides which).
 `ossie_draft` may add descriptions, synonyms, dimensions and metrics, but not change what the catalogue says; every
-metric must run on the data, and the write sits behind a Cedar policy (an absolute path under your home or the temporary
-folder, never over an existing file unless asked). Results on Chinook are in [benchmarks/chinook](benchmarks/chinook/README.md).
+metric must run on the data, and the write sits behind a Cedar policy (an absolute `.yaml` path under your home or the
+temporary folder, none of its parts starting with a dot, never over an existing file unless asked). Results on Chinook are in [benchmarks/chinook](benchmarks/chinook/README.md).
 
 A name is a metric (`total_sales`), a dataset-scoped metric or field (`store_sales.total_quantity`), a dataset, or a node
 id (`column:tpcds.public.store_sales.ss_quantity`).

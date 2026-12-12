@@ -2,6 +2,8 @@
 
 *Started 2026-11-22. A prototype; this file records what it is for, what is built, and what comes next.*
 
+To use it, see the [user guide](../GUIDE/README.md); this file is the design record.
+
 ## What it is
 
 data-graph reads a **semantic layer** written in [Apache Ossie](https://ossie.apache.org/) (incubating; formerly Open
@@ -78,7 +80,7 @@ dependencies: they are kept beside the graph as many-to-one joins, used for join
 
 Tested on the repository's three example models (`tpcds_semantic_model`, `flights`, `sap_business_partner`), the
 0.1.1 TPC-DS model, `examples/chinook.semantic_model.yaml` (drafted from data-copilot's Chinook database, then finished by
-hand), and a small `shop` model with its own SQLite database built by the tests: 120 tests.
+hand), and a small `shop` model with its own SQLite database built by the tests: 121 tests.
 
 ## Recipes (built 2026-11-22)
 

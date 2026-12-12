@@ -142,3 +142,30 @@ Along the way: dd-db's repository was behind its PyPI release, so it was first b
 release had a regression: `SQLiteDB(":memory:")` lost its tables between calls. It now keeps one shared in-memory
 database per instance. Tests: dd-db 60 pass, plus 1 DuckDB 2.0 failure that predates this change
 (`test_query_from_dataframe`); data-graph 102 pass.
+
+## 8. Status (2026-12-12)
+
+What the review found, and what has closed it since. The closing changes are in the OpenSpec `graph-store`.
+
+| Item | State | Closed by |
+|---|---|---|
+| B1 unbounded query | fixed 2026-11-25 | dd-db 0.1.4 `run_select`, `limits.py` |
+| B2 benchmark `rows` check | fixed 2026-11-25 | row-wise `bench.matches` |
+| B3 model SQL interpolated | bounded 2026-11-25 | `limits.py` |
+| Implicit (comma) joins not compared with relationships | fixed | `data-graph__harden-model-checks` |
+| One alias map for the whole query | fixed | `data-graph__harden-model-checks` |
+| Metric cycles passed `validate` (found 2026-12-10) | fixed: `METRIC_CYCLE` | `data-graph__harden-model-checks` |
+| Same last source name in two datasets | warned: `AMBIGUOUS_SOURCE` | `data-graph__harden-model-checks` |
+| `draft` could write any file under home, and replace one that appeared during the run | fixed | `data-graph__tighten-draft-write` |
+| Graph rebuilt per metric in `pick_datasets` / `context` | fixed: built once | `data-graph__tidy-docs-and-graph-builds` |
+| Setup and environment undocumented | documented in the README and the guide | `data-graph__tidy-docs-and-graph-builds` |
+| No user guide | `docs/GUIDE/README.md` | `data-graph__tidy-docs-and-graph-builds` |
+
+Still open:
+
+- `table_of` reads `sales.orders` and `archive.orders` as one table when `ask` runs, the warning above notwithstanding. What `ask`
+  should do about it (refuse, or qualify) is a behavior decision for a change of its own.
+- `words()` drops a trailing `s`, so "class" becomes "clas". Left as it is: both sides of a match are stemmed alike, and a fix
+  would stop "class" matching "classes".
+- Model-scoped metrics are never run: `draft.check` and `profile` execute only dataset-scoped ones (plan.md, "Next", item 2).
+- `profile`'s distinct, minimum and maximum look at the first million rows of a larger table, and the output does not say so.

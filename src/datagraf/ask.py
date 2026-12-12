@@ -51,9 +51,11 @@ def table_of(source: str, tables: set[str] | None = None) -> str:
     return source.split(".")[-1]
 
 
-def pick_datasets(model: SemanticModel, question: str) -> tuple[list[str], dict[str, int]]:
-    """Datasets the question names, then the datasets on the join paths that connect them. All of them when none match."""
+def pick_datasets(model: SemanticModel, question: str, G: nx.DiGraph | None = None) -> tuple[list[str], dict[str, int]]:
+    """Datasets the question names, then the datasets on the join paths that connect them. All of them when none match.
+    `G` is the model's lineage graph if the caller has built it (it is built here, once, if not)."""
     q = words(question)
+    G = L.build(model) if G is None else G
     scores: dict[str, int] = {}
     for d in model.datasets:
         s = 3 * len(q & (words(d.name) | words(" ".join(d.synonyms))))
@@ -64,13 +66,12 @@ def pick_datasets(model: SemanticModel, question: str) -> tuple[list[str], dict[
             scores[d.name] = s
     for m in model.metrics:
         if q & words(m.name + " " + " ".join(m.synonyms)):
-            G = L.build(model)
             for ds in G.nodes.get(L.metric_id(m.name), {}).get("datasets", []):
                 scores[ds] = scores.get(ds, 0) + 2
     if not scores:
         return [d.name for d in model.datasets], {}
     picked = set(scores)
-    J = L.join_graph(L.build(model))
+    J = L.join_graph(G)
     for a, b in combinations(sorted(picked), 2):
         if a in J and b in J and nx.has_path(J, a, b):
             picked.update(nx.shortest_path(J, a, b))
@@ -79,7 +80,8 @@ def pick_datasets(model: SemanticModel, question: str) -> tuple[list[str], dict[
 
 def context(model: SemanticModel, question: str, scope: str = "graph", tables: set[str] | None = None) -> dict:
     """The text the model is shown, and the ids in it."""
-    names = [d.name for d in model.datasets] if scope == "all" else pick_datasets(model, question)[0]
+    G = L.build(model)
+    names = [d.name for d in model.datasets] if scope == "all" else pick_datasets(model, question, G)[0]
     keep = set(names)
     lines = [f"Semantic model: {model.name}" + (f" - {model.description}" if model.description else "")]
     if model.instructions:
@@ -114,7 +116,6 @@ def context(model: SemanticModel, question: str, scope: str = "graph", tables: s
             ta, tb = table_of(a.source, tables), table_of(b.source, tables)
             on = " AND ".join(f"{ta}.{x} = {tb}.{y}" for x, y in zip(r.from_columns, r.to_columns))
             lines.append(f"  {r.name}: {on}")
-    G = L.build(model)
     mm = [m for m in model.metrics if set(G.nodes[L.metric_id(m.name)].get("datasets", [])) <= keep]
     if mm:
         lines.append("\nModel metrics (they name dataset.field):")
