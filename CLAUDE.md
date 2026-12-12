@@ -6,7 +6,7 @@ data-graph: lineage, checks and profiling for Apache Ossie semantic models. Plan
 
 ```bash
 pip install -e ".[dev]"
-pytest                      # 102 tests; no network, no LLM; builds its own SQLite database
+pytest                      # 121 tests; no network, no LLM; builds its own SQLite database
 dgr validate tests/fixtures/ossie/tpcds_semantic_model.yaml
 ```
 
@@ -45,3 +45,11 @@ dgr validate tests/fixtures/ossie/tpcds_semantic_model.yaml
 - Databases are only ever opened read-only. Quote identifiers with `sqlite.q()`.
 - `from __future__ import annotations` in every module.
 - Fixtures under `tests/fixtures/` are verbatim copies from apache/ossie (see NOTICE); don't edit them.
+
+## OpenSpec
+
+OpenSpec specs and changes for this repo live in the shared `graph-store` store (`~/openspec/graph-store`), not in this repo; `openspec/config.yaml` holds only the pointer. Use the `graph-store` skill (or the store README) for the rules. The ones that matter most:
+
+- Changes are named `data-graph__<kebab-change>` (two underscores), and capabilities `data-graph/<capability>`. `openspec list` shows every repo's changes, so ignore the ones with another prefix.
+- Do not edit the store's `config.yaml` for data-graph alone; it applies to every repo. Put data-graph-specific constraints in this file.
+- Commit and push the store first, then this repo; OpenSpec never pulls or pushes. Name the change in code commits and docs, never a local path.
